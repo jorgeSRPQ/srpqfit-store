@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administración · SRPQ Fit Store</title><link rel="stylesheet" href="/styles.css"></head>
+<body><header></header>
+<main><h1>Administración</h1>
+<div class="panel"><h3>Nuevo producto</h3>
+  <form id="new" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+    <div><label>Nombre</label><input id="n-name" data-testid="new-name"></div>
+    <div><label>Categoría</label><select id="n-cat" data-testid="new-category"></select></div>
+    <div><label>Precio (S/)</label><input id="n-price" data-testid="new-price" type="number" step="0.01"></div>
+    <div><label>Peso (kg)</label><input id="n-weight" data-testid="new-weight" type="number" step="0.1" value="1"></div>
+    <div><label>Stock</label><input id="n-stock" data-testid="new-stock" type="number"></div>
+    <button type="submit" data-testid="new-submit">Crear</button>
+  </form>
+  <div id="product-message" data-testid="product-message"></div>
+</div>
+<div class="panel"><h3>Productos</h3><table><thead><tr><th>ID</th><th>Nombre</th><th>Precio</th><th>Stock</th><th>Estado</th><th></th></tr></thead><tbody id="products"></tbody></table></div>
+<div class="panel"><h3>Pedidos</h3><div id="order-message" data-testid="order-message"></div>
+<table><thead><tr><th>Número</th><th>Cliente</th><th>Total</th><th>Estado</th><th>Cambiar a</th></tr></thead><tbody id="orders"></tbody></table></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const CATS = ['Mancuernas', 'Discos', 'Barras', 'Bancas', 'Accesorios', 'Suplementos'];
+const NEXT = { PAGADO: ['PREPARANDO', 'CANCELADO'], PREPARANDO: ['ENVIADO'], ENVIADO: ['ENTREGADO'], ENTREGADO: [], CANCELADO: [] };
+CATS.forEach((c) => document.getElementById('n-cat').append(el('option', { value: c }, c)));
+
+async function loadProducts() {
+  const r = await api('GET', '/api/admin/products');
+  const tb = document.getElementById('products'); tb.innerHTML = '';
+  for (const p of r.data.products) {
+    const stock = el('input', { type: 'number', value: p.stock, style: 'width:80px', testid: `stock-${p.id}` });
+    tb.append(el('tr', { testid: `admin-product-${p.id}` },
+      el('td', {}, p.id), el('td', {}, p.name), el('td', {}, soles(p.price)),
+      el('td', {}, stock, ' ', el('button', { class: 'secondary', testid: `save-stock-${p.id}`, onclick: async () => {
+        const res = await api('PUT', `/api/admin/products/${p.id}`, { stock: Number(stock.value) });
+        showMessage(document.getElementById('product-message'), res.status === 200 ? 'Stock actualizado' : res.data.message, res.status === 200 ? 'ok' : 'error');
+        loadProducts();
+      } }, 'Guardar')),
+      el('td', { testid: `status-${p.id}` }, p.active ? 'Activo' : 'Inactivo'),
+      el('td', {}, el('button', { testid: `toggle-${p.id}`, onclick: async () => { await api('PUT', `/api/admin/products/${p.id}`, { active: !p.active }); loadProducts(); } }, p.active ? 'Desactivar' : 'Activar'))));
+  }
+}
+
+async function loadOrders() {
+  const r = await api('GET', '/api/admin/orders');
+  const tb = document.getElementById('orders'); tb.innerHTML = '';
+  for (const o of r.data.orders) {
+    const sel = el('select', { testid: `next-status-${o.number}` }, ...['PREPARANDO', 'ENVIADO', 'ENTREGADO', 'CANCELADO', 'PAGADO'].map((s) => el('option', { value: s }, s)));
+    if (NEXT[o.status][0]) sel.value = NEXT[o.status][0];
+    tb.append(el('tr', { testid: `admin-order-${o.number}` },
+      el('td', {}, o.number), el('td', {}, o.customer), el('td', {}, soles(o.total)),
+      el('td', { testid: `admin-order-status-${o.number}` }, o.status),
+      el('td', {}, sel, ' ', el('button', { testid: `apply-status-${o.number}`, onclick: async () => {
+        const res = await api('PATCH', `/api/admin/orders/${o.number}/status`, { status: sel.value });
+        showMessage(document.getElementById('order-message'), res.status === 200 ? `Pedido ${o.number}: ${res.data.status}` : res.data.message, res.status === 200 ? 'ok' : 'error');
+        loadOrders(); loadProducts();
+      } }, 'Aplicar'))));
+  }
+}
+
+document.getElementById('new').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const r = await api('POST', '/api/admin/products', {
+    name: document.getElementById('n-name').value, category: document.getElementById('n-cat').value,
+    price: Number(document.getElementById('n-price').value), weightKg: Number(document.getElementById('n-weight').value),
+    stock: Number(document.getElementById('n-stock').value),
+  });
+  showMessage(document.getElementById('product-message'), r.status === 201 ? `Producto ${r.data.id} creado` : r.data.message, r.status === 201 ? 'ok' : 'error');
+  loadProducts();
+});
+renderHeader(); loadProducts(); loadOrders();
+</script></body></html>

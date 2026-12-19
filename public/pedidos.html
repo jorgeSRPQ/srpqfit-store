@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mis pedidos · SRPQ Fit Store</title><link rel="stylesheet" href="/styles.css"></head>
+<body><header></header>
+<main><h1>Mis pedidos</h1>
+<div class="panel"><table data-testid="orders-table"><thead><tr><th>Número</th><th>Fecha</th><th>Total</th><th>Estado</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="none" class="hidden" data-testid="orders-empty">Aún no tienes pedidos</p></div></main>
+<script src="/app.js"></script>
+<script>
+(async () => {
+  await renderHeader();
+  const r = await api('GET', '/api/orders');
+  if (r.status === 401) { location.href = '/login?next=/pedidos'; return; }
+  const rows = document.getElementById('rows');
+  document.getElementById('none').classList.toggle('hidden', r.data.orders.length > 0);
+  for (const o of r.data.orders) {
+    const fecha = new Date(o.createdAt).toLocaleString('es-PE', { timeZone: 'America/Lima' });
+    rows.append(el('tr', { testid: `order-row-${o.number}` },
+      el('td', { testid: 'order-row-number' }, o.number), el('td', { testid: 'order-row-date' }, fecha),
+      el('td', { testid: 'order-row-total' }, soles(o.total)), el('td', { testid: 'order-row-status' }, o.status)));
+  }
+})();
+</script></body></html>

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carrito · SRPQ Fit Store</title><link rel="stylesheet" href="/styles.css"></head>
+<body><header></header>
+<main>
+  <h1>Tu carrito</h1>
+  <div id="confirmation" class="panel hidden" data-testid="order-confirmation"></div>
+  <div class="two-cols" id="cart-area">
+    <div>
+      <div class="panel">
+        <table data-testid="cart-table"><thead><tr><th>Producto</th><th>Precio</th><th>Cantidad</th><th>Total</th><th></th></tr></thead><tbody id="lines"></tbody></table>
+        <p id="empty" class="hidden" data-testid="cart-empty">Tu carrito está vacío</p>
+        <div id="cart-message" data-testid="cart-message"></div>
+      </div>
+      <div class="panel">
+        <h3>Cupón</h3>
+        <input id="coupon" data-testid="coupon-input" placeholder="Código">
+        <button id="apply" data-testid="coupon-apply">Aplicar</button>
+        <span id="coupon-applied" data-testid="coupon-applied"></span>
+        <div id="coupon-message" data-testid="coupon-message"></div>
+      </div>
+      <div class="panel">
+        <h3>Envío y pago</h3>
+        <form id="checkout">
+          <label for="address">Dirección</label><input id="address" data-testid="address-input" style="width:100%" placeholder="Av. Larco 123">
+          <label for="district">Distrito (Lima Metropolitana)</label><select id="district" data-testid="district-select"><option value="">Elige un distrito</option></select>
+          <label for="card">Tarjeta</label><input id="card" data-testid="card-input" style="width:100%" placeholder="4111 1111 1111 1111">
+          <div id="checkout-error" data-testid="checkout-error"></div>
+          <p><button type="submit" id="pay" data-testid="pay-button">Pagar</button></p>
+        </form>
+      </div>
+    </div>
+    <div class="panel summary" data-testid="summary">
+      <h3>Resumen</h3>
+      <div><span>Subtotal</span><span data-testid="sum-subtotal"></span></div>
+      <div><span>Descuento</span><span data-testid="sum-discount"></span></div>
+      <div><span>Subtotal con descuento</span><span data-testid="sum-net"></span></div>
+      <div><span>Envío</span><span data-testid="sum-shipping"></span></div>
+      <div><span>Recargo por peso (<span data-testid="sum-weight"></span> kg)</span><span data-testid="sum-surcharge"></span></div>
+      <div class="total"><span>Total</span><span data-testid="sum-total"></span></div>
+      <div><small>IGV incluido: <span data-testid="sum-igv"></span></small></div>
+    </div>
+  </div>
+</main>
+<script src="/app.js"></script>
+<script>
+let idempotencyKey = crypto.randomUUID();
+const msg = document.getElementById('cart-message');
+
+function render(cart) {
+  const lines = document.getElementById('lines');
+  lines.innerHTML = '';
+  document.getElementById('empty').classList.toggle('hidden', cart.items.length > 0);
+  for (const it of cart.items) {
+    const qty = el('input', { type: 'number', min: 0, max: 10, value: it.quantity, testid: `qty-${it.productId}`, style: 'width:70px' });
+    qty.addEventListener('change', () => update(it.productId, Number(qty.value)));
+    lines.append(el('tr', { testid: `cart-line-${it.productId}` },
+      el('td', {}, it.name), el('td', {}, soles(it.price)), el('td', {}, qty),
+      el('td', { testid: `line-total-${it.productId}` }, soles(it.lineTotal)),
+      el('td', {}, el('button', { class: 'secondary', testid: `remove-${it.productId}`, onclick: () => update(it.productId, 0) }, 'Quitar')),
+    ));
+  }
+  const set = (id, v) => { document.querySelector(`[data-testid="${id}"]`).textContent = v; };
+  set('sum-subtotal', soles(cart.subtotal));
+  set('sum-discount', `- ${soles(cart.discount)}`);
+  set('sum-net', soles(cart.net));
+  set('sum-shipping', soles(cart.shipping));
+  set('sum-weight', cart.weightKg.toFixed(1));
+  set('sum-surcharge', soles(cart.surcharge));
+  set('sum-total', soles(cart.total));
+  set('sum-igv', soles(cart.igv));
+  set('coupon-applied', cart.coupon ? `Cupón aplicado: ${cart.coupon}` : '');
+  if (cart.notice) showMessage(msg, cart.notice, 'info');
+}
+
+async function load() {
+  const r = await api('GET', '/api/cart');
+  if (r.status === 401) { location.href = '/login?next=/carrito'; return; }
+  render(r.data);
+}
+
+async function update(productId, quantity) {
+  const r = await api('PATCH', `/api/cart/items/${productId}`, { quantity });
+  if (r.status === 401) { location.href = '/login?next=/carrito'; return; }
+  if (r.status === 200) { msg.textContent = ''; msg.className = ''; render(r.data); }
+  else { showMessage(msg, r.data.message); load(); }
+}
+
+document.getElementById('apply').addEventListener('click', async () => {
+  const box = document.getElementById('coupon-message');
+  const r = await api('POST', '/api/cart/coupon', { code: document.getElementById('coupon').value });
+  if (r.status === 200) { showMessage(box, 'Cupón aplicado', 'ok'); render(r.data); }
+  else showMessage(box, r.data.message);
+});
+
+document.getElementById('checkout').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pay = document.getElementById('pay');
+  if (pay.disabled) return;
+  pay.disabled = true; // D-08: se deshabilita al primer clic
+  const box = document.getElementById('checkout-error');
+  const r = await api('POST', '/api/orders', {
+    address: document.getElementById('address').value,
+    district: document.getElementById('district').value,
+    cardNumber: document.getElementById('card').value,
+  }, { 'Idempotency-Key': idempotencyKey });
+  if (r.status === 201 || r.status === 200) {
+    const c = document.getElementById('confirmation');
+    c.classList.remove('hidden');
+    c.innerHTML = '';
+    c.append(el('h2', {}, '¡Gracias por tu compra!'),
+      el('p', {}, 'Número de pedido: ', el('strong', { testid: 'order-number' }, r.data.number)),
+      el('p', {}, 'Total pagado: ', el('strong', { testid: 'order-total' }, soles(r.data.total))),
+      el('p', {}, 'Estado: ', el('strong', { testid: 'order-status' }, r.data.status)));
+    document.getElementById('cart-area').classList.add('hidden');
+    return;
+  }
+  if (r.status === 401) { location.href = '/login?next=/carrito'; return; }
+  showMessage(box, r.data.message);
+  pay.disabled = false;
+  load();
+});
+
+(async () => {
+  await renderHeader();
+  const d = await api('GET', '/api/districts');
+  const sel = document.getElementById('district');
+  d.data.districts.forEach((x) => sel.append(el('option', { value: x }, x)));
+  load();
+})();
+</script></body></html>

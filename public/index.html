@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SRPQ Fit Store</title><link rel="stylesheet" href="/styles.css"></head>
+<body><header></header>
+<main>
+  <h1>Equipamiento para entrenar en casa</h1>
+  <form class="filters" data-testid="filters" id="filters">
+    <div><label for="q">Buscar</label><input id="q" data-testid="search-input" placeholder="Ej. mancuernas"></div>
+    <div><label for="category">Categoría</label><select id="category" data-testid="category-select"><option value="">Todas</option></select></div>
+    <div><label for="min">Precio mín. (S/)</label><input id="min" data-testid="min-price" type="number" step="0.01" min="0"></div>
+    <div><label for="max">Precio máx. (S/)</label><input id="max" data-testid="max-price" type="number" step="0.01" min="0"></div>
+    <button type="submit" data-testid="search-button">Buscar</button>
+  </form>
+  <div id="message"></div>
+  <div class="grid" id="grid" data-testid="product-grid"></div>
+</main>
+<script src="/app.js"></script>
+<script>
+const grid = document.getElementById('grid');
+let user = null;
+
+async function load() {
+  const params = new URLSearchParams();
+  for (const id of ['q', 'category', 'min', 'max']) {
+    const v = document.getElementById(id).value.trim();
+    if (v) params.set(id, v);
+  }
+  const { data } = await api('GET', '/api/products?' + params.toString());
+  const sel = document.getElementById('category');
+  if (sel.options.length === 1) data.categories.forEach((c) => sel.append(el('option', { value: c }, c)));
+  grid.innerHTML = '';
+  if (data.products.length === 0) {
+    grid.append(el('p', { testid: 'empty-state' }, 'No encontramos productos para tu búsqueda'));
+    return;
+  }
+  for (const p of data.products) {
+    grid.append(el('div', { class: 'card', testid: `product-card-${p.id}` },
+      el('div', { class: 'cat' }, p.category),
+      el('div', { class: 'name', testid: `product-name-${p.id}` }, p.name),
+      el('div', { class: 'price', testid: `product-price-${p.id}` }, soles(p.price)),
+      el('div', { class: 'meta' }, `${p.weightKg} kg · Stock: `, el('span', { testid: `product-stock-${p.id}` }, p.stock)),
+      p.soldOut ? el('span', { class: 'badge', testid: `soldout-${p.id}` }, 'Agotado') : null,
+      el('button', { testid: `add-${p.id}`, disabled: p.soldOut, onclick: () => add(p) }, 'Agregar'),
+    ));
+  }
+}
+
+async function add(p) {
+  const r = await api('POST', '/api/cart/items', { productId: p.id, quantity: 1 });
+  if (r.status === 401) { location.href = '/login?next=/'; return; }
+  if (r.status === 200) toast(`${p.name} agregado al carrito`);
+  else toast(r.data.message);
+}
+
+document.getElementById('filters').addEventListener('submit', (e) => { e.preventDefault(); load(); });
+renderHeader().then((u) => { user = u; });
+load();
+</script></body></html>

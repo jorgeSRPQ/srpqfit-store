@@ -1,0 +1,23 @@
+{
+  "name": "srpqfit-store",
+  "version": "1.0.0",
+  "description": "Tienda web local de productos de gimnasio (proyecto final QA con IA)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "playwright test",
+    "test:qa": "node scripts/run-qa.js",
+    "exploratoria": "node exploratoria/sesiones_sbtm.js",
+    "reporte": "node scripts/generar-reporte.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "express": "^4.22.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}
